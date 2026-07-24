@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мой Мессенджер</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="messenger-container">
+        <!-- Шапка чата -->
+        <header class="chat-header">
+            <div class="chat-info">
+                <h2>Закрытый чат</h2>
+                <span class="status">онлайн</span>
+            </div>
+        </header>
+
+        <!-- История сообщений -->
+        <div class="chat-messages" id="chatMessages">
+            <div class="message incoming">
+                <div class="message-bubble">
+                    <span class="author">Система</span>
+                    <p>Привет! Соединение установлено.</p>
+                    <span class="time">12:00</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Панель ввода сообщения -->
+        <div class="chat-input-area">
+            <input type="text" id="messageInput" placeholder="Написать сообщение..." autocomplete="off">
+            <button id="sendButton">
+                <svg viewBox="0 0 24 24" width="20" height="20">
+                    <path fill="currentColor" d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const input = document.getElementById('messageInput');
+        const button = document.getElementById('sendButton');
+        const messagesContainer = document.getElementById('chatMessages');
+
+        // Умный выбор протокола (wss:// для Render, ws:// для локальной среды)
+        const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+        const ws = new WebSocket(`${protocol}${window.location.host}/ws`);
+
+        // Обработка входящих сообщений от сервера
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            if (Array.isArray(data)) {
+                messagesContainer.innerHTML = '';
+                data.forEach(msg => {
+                    const type = msg.sender === "Ты" ? "outgoing" : "incoming";
+                    appendMessage(msg.sender, msg.text, msg.time, type);
+                });
+            } else {
+                const type = data.sender === "Ты" ? "outgoing" : "incoming";
+                appendMessage(data.sender, data.text, data.time, type);
+            }
+        };
+
+        function sendMessage() {
+            const text = input.value.trim();
+            if (!text) return;
+
+            if (ws.readyState !== WebSocket.OPEN) {
+                alert("Соединение устанавливается, подождите пару секунд...");
+                return;
+            }
+
+            const messageData = {
+                sender: "Ты",
+                text: text,
+                time: getCurrentTime()
+            };
+
+            ws.send(JSON.stringify(messageData));
+            input.value = '';
+        }
+
+        function appendMessage(sender, text, time, type) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${type}`;
+            msgDiv.innerHTML = `
+                <div class="message-bubble">
+                    <span class="author">${escapeHtml(sender)}</span>
+                    <p>${escapeHtml(text)}</p>
+                    <span class="time">${time}</span>
+                </div>
+            `;
+            messagesContainer.appendChild(msgDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        button.addEventListener('click', sendMessage);
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        function getCurrentTime() {
+            const now = new Date();
+            return now.getHours().toString().padStart(2, '0') + ':' + 
+                   now.getMinutes().toString().padStart(2, '0');
+        }
+
+        function escapeHtml(text) {
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+    </script>
+</body>
+</html>
